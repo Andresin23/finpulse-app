@@ -12,13 +12,18 @@
   const STORAGE_KEY = 'finpulse_state_v1';
 
   const CURRENCIES = {
-    USD: { locale: 'en-US', currency: 'USD', decimals: 2 },
-    COP: { locale: 'es-CO', currency: 'COP', decimals: 0 },
-    EUR: { locale: 'es-ES', currency: 'EUR', decimals: 2 },
-    MXN: { locale: 'es-MX', currency: 'MXN', decimals: 2 },
-    ARS: { locale: 'es-AR', currency: 'ARS', decimals: 2 },
-    GBP: { locale: 'en-GB', currency: 'GBP', decimals: 2 },
+    USD: { locale: 'en-US', currency: 'USD', decimals: 2, defaultRate: 1 },
+    COP: { locale: 'es-CO', currency: 'COP', decimals: 0, defaultRate: 4300 },
+    EUR: { locale: 'es-ES', currency: 'EUR', decimals: 2, defaultRate: 0.95 },
+    MXN: { locale: 'es-MX', currency: 'MXN', decimals: 2, defaultRate: 20.2 },
+    ARS: { locale: 'es-AR', currency: 'ARS', decimals: 2, defaultRate: 1020 },
+    GBP: { locale: 'en-GB', currency: 'GBP', decimals: 2, defaultRate: 0.79 },
   };
+
+  // Tasas de cambio respecto a 1 USD (se actualizan en segundo plano si hay conexión)
+  const exchangeRates = Object.fromEntries(
+    Object.entries(CURRENCIES).map(([code, cfg]) => [code, cfg.defaultRate])
+  );
 
   const CATEGORIES = {
     expense: [
@@ -252,6 +257,77 @@
     );
   }
 
+  /** Convierte un monto entre dos monedas usando las tasas de cambio activas */
+  function convertAmount(amount, fromCurrency, toCurrency) {
+    if (fromCurrency === toCurrency) return Number(amount) || 0;
+    const fromRate = exchangeRates[fromCurrency] || 1;
+    const toRate = exchangeRates[toCurrency] || 1;
+    const converted = (Number(amount) || 0) * (toRate / fromRate);
+    // Conserva 6 decimales internos para evitar deriva al alternar monedas ida y vuelta
+    return Math.round(converted * 1e6) / 1e6;
+  }
+
+  /** Redondea un monto a los decimales propios de la moneda activa (para inputs y CSV) */
+  function roundForCurrency(amount, currency = state.currency) {
+    const decimals = (CURRENCIES[currency] || CURRENCIES.USD).decimals;
+    return Number((Number(amount) || 0).toFixed(decimals));
+  }
+
+  /** Actualiza tasas de cambio reales en segundo plano (sin mutar datos existentes) */
+  async function fetchLiveExchangeRates() {
+    if (typeof fetch !== 'function') return;
+    try {
+      const res = await fetch('https://open.er-api.com/v6/latest/USD');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.result === 'success' && data.rates) {
+        for (const code of Object.keys(CURRENCIES)) {
+          const liveRate = Number(data.rates[code]);
+          if (Number.isFinite(liveRate) && liveRate > 0) {
+            exchangeRates[code] = liveRate;
+          }
+        }
+      }
+    } catch {
+      // Sin conexión o bloqueado: se mantienen las tasas de referencia integradas
+    }
+  }
+
+  /** Cambia la moneda y convierte todos los montos, presupuestos y meta de ahorro */
+  function changeCurrency(nextCurrency) {
+    if (!CURRENCIES[nextCurrency] || nextCurrency === state.currency) return;
+
+    const prevCurrency = state.currency;
+
+    state.transactions = state.transactions.map((tx) => ({
+      ...tx,
+      amount: convertAmount(tx.amount, prevCurrency, nextCurrency),
+    }));
+
+    const convertedBudgets = {};
+    for (const [cat, limit] of Object.entries(state.budgets)) {
+      convertedBudgets[cat] = convertAmount(limit, prevCurrency, nextCurrency);
+    }
+    state.budgets = convertedBudgets;
+
+    if (state.savingsGoal > 0) {
+      state.savingsGoal = convertAmount(state.savingsGoal, prevCurrency, nextCurrency);
+    }
+
+    state.currency = nextCurrency;
+    saveState();
+    renderAll();
+
+    const unitRate = convertAmount(1, prevCurrency, nextCurrency);
+    const rateDecimals = unitRate >= 100 ? 0 : unitRate >= 10 ? 2 : 4;
+    showToast(
+      `Moneda cambiada a ${nextCurrency} (1 ${prevCurrency} ≈ ${unitRate.toLocaleString('es-ES', {
+        maximumFractionDigits: rateDecimals,
+      })} ${nextCurrency}).`,
+      'info'
+    );
+  }
+
   /** Muestra notificación flotante */
   function showToast(message, variant = 'success') {
     const toast = document.createElement('div');
@@ -283,8 +359,8 @@
     return `${y}-${m}-${d}`;
   }
 
-  /** Genera un conjunto realista de movimientos iniciales */
-  function createMockData() {
+  /** Genera un conjunto realista de movimientos iniciales en la moneda indicada */
+  function createMockData(targetCurrency = 'USD') {
     const todayDay = new Date().getDate();
 
     const transactions = [
@@ -338,10 +414,17 @@
       Ocio: 120,
     };
 
+    const convert = (val) => convertAmount(val, 'USD', targetCurrency);
+
     return {
-      transactions,
-      budgets,
-      savingsGoal: 1200,
+      transactions: transactions.map((tx) => ({
+        ...tx,
+        amount: convert(tx.amount),
+      })),
+      budgets: Object.fromEntries(
+        Object.entries(budgets).map(([cat, limit]) => [cat, convert(limit)])
+      ),
+      savingsGoal: convert(1200),
     };
   }
 
@@ -1001,7 +1084,7 @@
       dom.typeIncome.checked = tx.type === 'income';
       dom.typeExpense.checked = tx.type !== 'income';
       dom.txTitle.value = tx.title;
-      dom.txAmount.value = tx.amount;
+      dom.txAmount.value = roundForCurrency(tx.amount);
       dom.txDate.value = tx.date;
       populateTxCategories(tx.type, tx.category);
     } else {
@@ -1096,12 +1179,15 @@
 
     if (categoryToEdit) {
       dom.budgetCategory.value = categoryToEdit;
-      dom.budgetLimit.value = state.budgets[categoryToEdit] || '';
+      dom.budgetLimit.value = state.budgets[categoryToEdit]
+        ? roundForCurrency(state.budgets[categoryToEdit])
+        : '';
     } else {
       // Seleccionar primera categoría sin presupuesto si existe
       const unused = CATEGORIES.expense.find((c) => state.budgets[c.id] === undefined);
       if (unused) dom.budgetCategory.value = unused.id;
-      dom.budgetLimit.value = state.budgets[dom.budgetCategory.value] || '';
+      const existingLimit = state.budgets[dom.budgetCategory.value];
+      dom.budgetLimit.value = existingLimit ? roundForCurrency(existingLimit) : '';
     }
 
     openModal(dom.budgetModal);
@@ -1138,7 +1224,8 @@
   /** Abre modal para editar la meta de ahorro mensual */
   function openSavingsModal() {
     clearFormErrors(dom.savingsForm);
-    dom.savingsTargetInput.value = state.savingsGoal > 0 ? state.savingsGoal : '';
+    dom.savingsTargetInput.value =
+      state.savingsGoal > 0 ? roundForCurrency(state.savingsGoal) : '';
     openModal(dom.savingsModal);
     setTimeout(() => dom.savingsTargetInput.focus(), 60);
   }
@@ -1198,7 +1285,7 @@
       tx.type === 'income' ? 'Ingreso' : 'Gasto',
       tx.category,
       tx.title,
-      tx.amount,
+      roundForCurrency(tx.amount),
       state.currency,
     ]);
 
@@ -1238,7 +1325,7 @@
 
   function restoreDemoData() {
     const applyDemo = () => {
-      const mock = createMockData();
+      const mock = createMockData(state.currency);
       state.transactions = mock.transactions;
       state.budgets = mock.budgets;
       state.savingsGoal = mock.savingsGoal;
@@ -1266,12 +1353,9 @@
   // =========================================================================
 
   function bindEvents() {
-    // Selector de moneda
+    // Selector de moneda con conversión automática de montos
     dom.currencySelect.addEventListener('change', (e) => {
-      state.currency = e.target.value;
-      saveState();
-      renderAll();
-      showToast(`Moneda cambiada a ${state.currency}.`, 'info');
+      changeCurrency(e.target.value);
     });
 
     // Acciones del header y botones para nueva transacción
@@ -1430,6 +1514,7 @@
     loadState();
     bindEvents();
     renderAll();
+    fetchLiveExchangeRates();
   }
 
   document.addEventListener('DOMContentLoaded', init);
