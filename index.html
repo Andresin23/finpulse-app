@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinPulse — Gestión Financiera Personal</title>
+  <meta name="description" content="Aplicación FinTech de administración de dinero personal con métricas en tiempo real, presupuestos, gráficos interactivos y persistencia local." />
+
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+
+  <!-- Estilos y lógica de la aplicación -->
+  <link rel="stylesheet" href="styles.css" />
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <!-- Fondo ambiental con gradientes vibrantes -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Barra superior (Header / Navbar) -->
+    <header class="topbar glass-card">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">FinPulse</h1>
+          <p class="brand-subtitle">Control financiero inteligente</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <!-- Selector rápido de moneda -->
+        <div class="currency-picker" title="Cambiar moneda de visualización">
+          <label for="currencySelect" class="sr-only">Moneda</label>
+          <span class="currency-icon" aria-hidden="true">💱</span>
+          <select id="currencySelect" class="select-compact" aria-label="Selector de moneda">
+            <option value="USD">USD ($)</option>
+            <option value="COP">COP ($)</option>
+            <option value="EUR">EUR (€)</option>
+            <option value="MXN">MXN ($)</option>
+            <option value="ARS">ARS ($)</option>
+            <option value="GBP">GBP (£)</option>
+          </select>
+        </div>
+
+        <!-- Botón Exportar CSV -->
+        <button type="button" id="exportCsvBtn" class="btn btn-ghost" title="Exportar transacciones a CSV">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span class="btn-label">Exportar CSV</span>
+        </button>
+
+        <!-- Botón Restaurar Demo -->
+        <button type="button" id="loadDemoBtn" class="btn btn-ghost" title="Cargar datos de ejemplo">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10" />
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+          </svg>
+          <span class="btn-label">Demo</span>
+        </button>
+
+        <!-- Botón Limpiar Datos -->
+        <button type="button" id="clearDataBtn" class="btn btn-danger-ghost" title="Borrar todos los datos guardados">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+            <path d="M10 11v6M14 11v6" />
+            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+          </svg>
+          <span class="btn-label">Limpiar</span>
+        </button>
+
+        <!-- Botón Principal: Nueva Transacción -->
+        <button type="button" id="newTransactionBtn" class="btn btn-primary">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <span>Nueva Transacción</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="dashboard-main">
+      <!-- 1. Tarjetas Resumen (KPIs) -->
+      <section class="kpi-grid" aria-label="Resumen financiero">
+        <!-- Balance Total -->
+        <article class="glass-card kpi-card kpi-balance animate-in" style="--delay: 0ms;">
+          <div class="kpi-header">
+            <span class="kpi-label">Balance Total</span>
+            <span class="kpi-badge badge-violet" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="5" width="20" height="14" rx="3" />
+                <line x1="2" y1="10" x2="22" y2="10" />
+              </svg>
+            </span>
+          </div>
+          <p id="kpiBalance" class="kpi-value">$0.00</p>
+          <p id="kpiBalanceMeta" class="kpi-meta">Flujo neto acumulado</p>
+        </article>
+
+        <!-- Total de Ingresos -->
+        <article class="glass-card kpi-card kpi-income animate-in" style="--delay: 70ms;">
+          <div class="kpi-header">
+            <span class="kpi-label">Total de Ingresos</span>
+            <span class="kpi-badge badge-emerald" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+                <polyline points="17 6 23 6 23 12" />
+              </svg>
+            </span>
+          </div>
+          <p id="kpiIncome" class="kpi-value text-emerald">$0.00</p>
+          <p id="kpiIncomeMeta" class="kpi-meta">0 registros de ingreso</p>
+        </article>
+
+        <!-- Total de Gastos -->
+        <article class="glass-card kpi-card kpi-expense animate-in" style="--delay: 140ms;">
+          <div class="kpi-header">
+            <span class="kpi-label">Total de Gastos</span>
+            <span class="kpi-badge badge-coral" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <polyline points="23 18 13.5 8.5 8.5 13.5 1 6" />
+                <polyline points="17 18 23 18 23 12" />
+              </svg>
+            </span>
+          </div>
+          <p id="kpiExpense" class="kpi-value text-coral">$0.00</p>
+          <p id="kpiExpenseMeta" class="kpi-meta">0 registros de gasto</p>
+        </article>
+
+        <!-- Meta de Ahorro del Mes -->
+        <article class="glass-card kpi-card kpi-savings animate-in" style="--delay: 210ms;">
+          <div class="kpi-header">
+            <span class="kpi-label">Meta de Ahorro (Mes)</span>
+            <button type="button" id="editSavingsGoalBtn" class="icon-btn-subtle" title="Editar meta de ahorro mensual" aria-label="Editar meta de ahorro mensual">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+              </svg>
+            </button>
+          </div>
+          <div class="kpi-savings-row">
+            <p id="kpiSavingsValue" class="kpi-value text-violet">$0.00</p>
+            <span id="kpiSavingsPercent" class="pill-percent">0%</span>
+          </div>
+          <div class="progress-track progress-track-sm" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="kpiSavingsProgressWrap">
+            <div id="kpiSavingsProgressBar" class="progress-fill progress-violet" style="width: 0%;"></div>
+          </div>
+          <p id="kpiSavingsMeta" class="kpi-meta">Objetivo: $0.00 este mes</p>
+        </article>
+      </section>
+
+      <!-- 2. Gráficos Interactivos (Chart.js) -->
+      <section class="charts-grid" aria-label="Análisis visual">
+        <!-- Gráfico de Barras / Líneas: Ingresos vs Gastos Mensuales -->
+        <article class="glass-card panel-card animate-in" style="--delay: 260ms;">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Ingresos vs. Gastos Mensuales</h2>
+              <p class="panel-subtitle">Comparativa de flujo de caja por mes</p>
+            </div>
+            <div class="segmented-control" role="group" aria-label="Tipo de gráfico comparativo">
+              <button type="button" class="seg-btn active" data-chart-type="bar">Barras</button>
+              <button type="button" class="seg-btn" data-chart-type="line">Líneas</button>
+            </div>
+          </div>
+          <div class="chart-container chart-container-wide">
+            <canvas id="cashflowChart"></canvas>
+            <div id="cashflowEmpty" class="chart-empty hidden">
+              <p>Registra movimientos para visualizar la evolución mensual.</p>
+            </div>
+          </div>
+        </article>
+
+        <!-- Gráfico de Dona: Desglose de Gastos por Categoría -->
+        <article class="glass-card panel-card animate-in" style="--delay: 320ms;">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Gastos por Categoría</h2>
+              <p class="panel-subtitle">Distribución porcentual del gasto total</p>
+            </div>
+            <span id="expenseTotalBadge" class="chip-neutral">0 categorías</span>
+          </div>
+          <div class="chart-container chart-container-doughnut">
+            <canvas id="categoryChart"></canvas>
+            <div id="categoryEmpty" class="chart-empty hidden">
+              <p>Aún no hay gastos registrados.</p>
+            </div>
+          </div>
+          <ul id="categoryLegendList" class="custom-legend" aria-label="Detalle por categoría"></ul>
+        </article>
+      </section>
+
+      <!-- 3. Sección Inferior: Presupuestos / Metas + Historial de Transacciones -->
+      <section class="content-grid">
+        <!-- Columna izquierda: Metas de ahorro y Presupuestos por categoría -->
+        <aside class="glass-card panel-card budgets-panel animate-in" style="--delay: 360ms;" aria-label="Presupuestos y metas">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Presupuestos del Mes</h2>
+              <p class="panel-subtitle" id="currentMonthLabel">Límites de gasto por categoría</p>
+            </div>
+            <button type="button" id="newBudgetBtn" class="btn btn-secondary btn-sm">
+              + Límite
+            </button>
+          </div>
+
+          <!-- Tarjeta destacada de Meta de Ahorro Mensual -->
+          <div class="savings-highlight-box">
+            <div class="savings-highlight-top">
+              <div>
+                <span class="savings-tag">Meta de Ahorro Mensual</span>
+                <h3 id="savingsBoxTarget" class="savings-amount">$0.00</h3>
+              </div>
+              <button type="button" id="openSavingsModalBtn" class="btn btn-ghost btn-xs">Ajustar</button>
+            </div>
+            <div class="progress-track">
+              <div id="savingsBoxBar" class="progress-fill progress-violet" style="width: 0%;"></div>
+            </div>
+            <div class="savings-highlight-footer">
+              <span id="savingsBoxActual">Ahorrado este mes: $0.00</span>
+              <span id="savingsBoxStatus" class="status-pill">En progreso</span>
+            </div>
+          </div>
+
+          <!-- Lista dinámica de presupuestos por categoría -->
+          <div id="budgetsList" class="budgets-list"></div>
+          <div id="budgetsEmpty" class="empty-state-compact hidden">
+            <p>No tienes límites configurados para este mes.</p>
+            <button type="button" id="emptyAddBudgetBtn" class="btn btn-secondary btn-sm">Crear primer presupuesto</button>
+          </div>
+        </aside>
+
+        <!-- Columna derecha: Historial de Transacciones con Filtros -->
+        <section class="glass-card panel-card transactions-panel animate-in" style="--delay: 400ms;" aria-label="Historial de transacciones">
+          <div class="panel-header panel-header-wrap">
+            <div>
+              <h2 class="panel-title">Historial de Transacciones</h2>
+              <p class="panel-subtitle" id="transactionsCountLabel">Mostrando 0 movimientos</p>
+            </div>
+            <button type="button" id="quickAddFromListBtn" class="btn btn-primary btn-sm">+ Agregar</button>
+          </div>
+
+          <!-- Barra de búsqueda y filtros -->
+          <div class="filters-bar">
+            <div class="search-box">
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                type="search"
+                id="searchInput"
+                class="input-control search-input"
+                placeholder="Buscar por descripción o categoría..."
+                aria-label="Buscar transacciones"
+              />
+            </div>
+
+            <div class="filter-controls">
+              <select id="filterType" class="input-control select-control" aria-label="Filtrar por tipo">
+                <option value="all">Todos los tipos</option>
+                <option value="income">Ingresos</option>
+                <option value="expense">Gastos</option>
+              </select>
+
+              <select id="filterCategory" class="input-control select-control" aria-label="Filtrar por categoría">
+                <option value="all">Todas las categorías</option>
+              </select>
+
+              <button type="button" id="resetFiltersBtn" class="btn btn-ghost btn-sm hidden" title="Restablecer filtros">
+                Limpiar filtros
+              </button>
+            </div>
+          </div>
+
+          <!-- Lista / Tabla responsiva de transacciones -->
+          <div class="table-wrapper">
+            <table class="transactions-table">
+              <thead>
+                <tr>
+                  <th>Movimiento</th>
+                  <th>Categoría</th>
+                  <th>Fecha</th>
+                  <th class="text-right">Monto</th>
+                  <th class="text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="transactionsBody"></tbody>
+            </table>
+          </div>
+
+          <!-- Estado vacío -->
+          <div id="transactionsEmpty" class="empty-state hidden">
+            <div class="empty-icon" aria-hidden="true">💳</div>
+            <h3>No se encontraron transacciones</h3>
+            <p id="transactionsEmptyText">Agrega un ingreso o gasto para comenzar a ver tu historial financiero.</p>
+            <button type="button" id="emptyNewTxBtn" class="btn btn-primary btn-sm">Registrar movimiento</button>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <!-- Botón flotante para móviles -->
+  <button type="button" id="mobileFabBtn" class="mobile-fab" aria-label="Nueva transacción">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  </button>
+
+  <!-- MODAL 1: Crear / Editar Transacción -->
+  <div id="transactionModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="txModalTitle" hidden>
+    <div class="modal-card glass-card">
+      <div class="modal-header">
+        <h2 id="txModalTitle" class="modal-title">Nueva Transacción</h2>
+        <button type="button" class="modal-close" data-close-modal="transactionModal" aria-label="Cerrar modal">&times;</button>
+      </div>
+
+      <form id="transactionForm" novalidate>
+        <input type="hidden" id="txId" />
+
+        <!-- Tipo: Ingreso / Gasto -->
+        <div class="form-group">
+          <label class="form-label">Tipo de movimiento</label>
+          <div class="type-toggle" role="radiogroup" aria-label="Tipo de transacción">
+            <input type="radio" name="txType" id="typeExpense" value="expense" checked />
+            <label for="typeExpense" class="type-option type-expense">
+              <span>↓ Gasto</span>
+            </label>
+            <input type="radio" name="txType" id="typeIncome" value="income" />
+            <label for="typeIncome" class="type-option type-income">
+              <span>↑ Ingreso</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Título / Descripción -->
+        <div class="form-group">
+          <label for="txTitle" class="form-label">Título / Descripción</label>
+          <input
+            type="text"
+            id="txTitle"
+            class="input-control"
+            placeholder="Ej. Almuerzo saludable, Pago nómina..."
+            maxlength="80"
+            required
+          />
+          <span class="field-error" id="txTitleError"></span>
+        </div>
+
+        <div class="form-row">
+          <!-- Monto -->
+          <div class="form-group">
+            <label for="txAmount" class="form-label">Monto (<span id="txCurrencyHint">USD</span>)</label>
+            <input
+              type="number"
+              id="txAmount"
+              class="input-control"
+              placeholder="0.00"
+              step="any"
+              min="0.01"
+              required
+            />
+            <span class="field-error" id="txAmountError"></span>
+          </div>
+
+          <!-- Fecha -->
+          <div class="form-group">
+            <label for="txDate" class="form-label">Fecha</label>
+            <input type="date" id="txDate" class="input-control" required />
+            <span class="field-error" id="txDateError"></span>
+          </div>
+        </div>
+
+        <!-- Categoría -->
+        <div class="form-group">
+          <label for="txCategory" class="form-label">Categoría</label>
+          <select id="txCategory" class="input-control" required></select>
+          <span class="field-error" id="txCategoryError"></span>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="transactionModal">Cancelar</button>
+          <button type="submit" id="txSubmitBtn" class="btn btn-primary">Guardar Transacción</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Crear / Editar Presupuesto por Categoría -->
+  <div id="budgetModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="budgetModalTitle" hidden>
+    <div class="modal-card glass-card modal-sm">
+      <div class="modal-header">
+        <h2 id="budgetModalTitle" class="modal-title">Límite de Presupuesto</h2>
+        <button type="button" class="modal-close" data-close-modal="budgetModal" aria-label="Cerrar modal">&times;</button>
+      </div>
+
+      <form id="budgetForm" novalidate>
+        <div class="form-group">
+          <label for="budgetCategory" class="form-label">Categoría de gasto</label>
+          <select id="budgetCategory" class="input-control" required></select>
+          <span class="field-error" id="budgetCategoryError"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="budgetLimit" class="form-label">Límite mensual (<span id="budgetCurrencyHint">USD</span>)</label>
+          <input type="number" id="budgetLimit" class="input-control" placeholder="Ej. 300" step="any" min="0.01" required />
+          <span class="field-error" id="budgetLimitError"></span>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="budgetModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Límite</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Meta de Ahorro Mensual -->
+  <div id="savingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="savingsModalTitle" hidden>
+    <div class="modal-card glass-card modal-sm">
+      <div class="modal-header">
+        <h2 id="savingsModalTitle" class="modal-title">Meta de Ahorro Mensual</h2>
+        <button type="button" class="modal-close" data-close-modal="savingsModal" aria-label="Cerrar modal">&times;</button>
+      </div>
+
+      <form id="savingsForm" novalidate>
+        <div class="form-group">
+          <label for="savingsTargetInput" class="form-label">¿Cuánto deseas ahorrar este mes? (<span id="savingsCurrencyHint">USD</span>)</label>
+          <input type="number" id="savingsTargetInput" class="input-control" placeholder="Ej. 800" step="any" min="1" required />
+          <span class="field-error" id="savingsTargetError"></span>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="savingsModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Actualizar Meta</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Confirmación de acción (Limpiar datos / Eliminar) -->
+  <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle" hidden>
+    <div class="modal-card glass-card modal-sm">
+      <div class="modal-header">
+        <h2 id="confirmModalTitle" class="modal-title">Confirmar acción</h2>
+        <button type="button" class="modal-close" data-close-modal="confirmModal" aria-label="Cerrar modal">&times;</button>
+      </div>
+      <p id="confirmModalMessage" class="confirm-message"></p>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="confirmModal">Cancelar</button>
+        <button type="button" id="confirmActionBtn" class="btn btn-danger">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contenedor de notificaciones Toast -->
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
