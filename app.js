@@ -15,9 +15,6 @@
     USD: { locale: 'en-US', currency: 'USD', decimals: 2, defaultRate: 1 },
     COP: { locale: 'es-CO', currency: 'COP', decimals: 0, defaultRate: 4300 },
     EUR: { locale: 'es-ES', currency: 'EUR', decimals: 2, defaultRate: 0.95 },
-    MXN: { locale: 'es-MX', currency: 'MXN', decimals: 2, defaultRate: 20.2 },
-    ARS: { locale: 'es-AR', currency: 'ARS', decimals: 2, defaultRate: 1020 },
-    GBP: { locale: 'en-GB', currency: 'GBP', decimals: 2, defaultRate: 0.79 },
   };
 
   // Tasas de cambio respecto a 1 USD (se actualizan en segundo plano si hay conexión)
